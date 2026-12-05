@@ -24,7 +24,7 @@ dev = [
 ]
 
 [project.scripts]
-wifi-audit = "wifi_audit:run"
+wifi-audit = "wifi_audit:main"
 
 [tool.setuptools]
 py-modules = ["wifi_audit"]

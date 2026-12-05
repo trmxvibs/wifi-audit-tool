@@ -5,6 +5,7 @@ import os
 import re
 from utils.helpers import colorful_print, prompt_int
 from modules import scan, handshake, report, history, compare
+from modules.rogue_detect import detect_rogue_aps, format_rogue_alerts
 from utils.ai_helper import suggest_network
 from utils.vendor import annotate_networks
 from utils.config import load_config, set_default
@@ -18,8 +19,14 @@ def check_kali_dependencies():
     """Checks dependencies specifically for Kali Linux."""
     colorful_print("Checking dependencies for Kali Linux...", "yellow")
     
-    # 1. Check for root privileges (required for aircrack-ng)
-    if os.geteuid() != 0:
+    # 1. Check for root privileges (required for aircrack-ng on POSIX systems)
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None:
+        colorful_print("Error: Live monitor-mode scanning requires Linux/Kali/WSL2 (POSIX root).", "red")
+        colorful_print("Tip: Use '--analyze-csv <file.csv>' on Windows for offline audit & reporting.", "yellow")
+        sys.exit(1)
+
+    if geteuid() != 0:
         colorful_print("Error: This tool must be run as root (use sudo).", "red")
         colorful_print("Please run using: 'sudo python3 wifi_audit.py'", "red")
         sys.exit(1)
@@ -115,6 +122,9 @@ def run_timed_scan(iface):
     networks = scan.timed_scan(iface, duration)
     networks = annotate_networks(networks)  # adds 'vendor' per network
     findings = suggest_network(networks)
+    rogue_alerts = detect_rogue_aps(networks)
+    for line in format_rogue_alerts(rogue_alerts):
+        colorful_print(line, "red" if "[HIGH]" in line or "[!]" in line else "green")
 
     history.append_scan(networks, findings, path=config['history_path'])
     colorful_print(f"Scan logged to {config['history_path']}.", "cyan")
@@ -263,7 +273,36 @@ def parse_args():
         help="Export the scan report to PATH. Format is chosen by extension "
              "(.json or .html); defaults to JSON."
     )
+    parser.add_argument(
+        '--analyze-csv', metavar='CSV_PATH',
+        help="Analyze an existing airodump-ng CSV file offline (works on Windows/Linux without root)."
+    )
     return parser.parse_args()
+
+
+def run_offline_csv(args):
+    """Offline analysis path: parse CSV, detect vendors & rogue APs, optionally export."""
+    networks = scan.parse_airodump_csv(args.analyze_csv)
+    if not networks:
+        colorful_print(f"No networks parsed from '{args.analyze_csv}'.", "red")
+        sys.exit(1)
+
+    networks = annotate_networks(networks)
+    findings = suggest_network(networks)
+    rogue_alerts = detect_rogue_aps(networks)
+
+    colorful_print(f"Parsed {len(networks)} network(s) from {args.analyze_csv}", "green")
+    for line in format_rogue_alerts(rogue_alerts):
+        colorful_print(line, "red" if "[HIGH]" in line or "[!]" in line else "green")
+
+    if args.export:
+        if args.export.endswith('.html'):
+            report.export_html(networks, findings, args.export)
+        elif args.export.endswith('.csv'):
+            report.export_csv(networks, args.export)
+        else:
+            report.export_json(networks, findings, args.export)
+        colorful_print(f"Report exported to {args.export}", "cyan")
 
 
 def run_non_interactive(args):
@@ -286,6 +325,8 @@ def run_non_interactive(args):
         networks = scan.timed_scan(iface, args.scan_duration)
         networks = annotate_networks(networks)
         findings = suggest_network(networks)
+        for line in format_rogue_alerts(detect_rogue_aps(networks)):
+            colorful_print(line, "red" if "[HIGH]" in line or "[!]" in line else "green")
         history.append_scan(networks, findings, path=config['history_path'])
 
         if args.export:
@@ -300,9 +341,15 @@ def run_non_interactive(args):
         sys.exit(0)
 
 
-if __name__ == '__main__':
+def main():
     cli_args = parse_args()
-    if cli_args.scan_duration:
+    if cli_args.analyze_csv:
+        run_offline_csv(cli_args)
+    elif cli_args.scan_duration:
         run_non_interactive(cli_args)
     else:
         run()
+
+
+if __name__ == '__main__':
+    main()

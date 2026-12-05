@@ -13,3 +13,21 @@ def colorful_print(text, color):
     }
     # Print the colored text, defaulting to 'reset' if color is not found
     print(f"{colors.get(color, colors['reset'])}{text}{colors['reset']}")
+
+
+def prompt_int(prompt_text, min_val=None, max_val=None):
+    """Prompt the user until a valid integer (optionally within [min_val, max_val]) is entered."""
+    while True:
+        raw = input(prompt_text).strip()
+        try:
+            val = int(raw)
+        except ValueError:
+            colorful_print("Please enter a valid number.", "red")
+            continue
+        if min_val is not None and val < min_val:
+            colorful_print(f"Value must be at least {min_val}.", "red")
+            continue
+        if max_val is not None and val > max_val:
+            colorful_print(f"Value must be at most {max_val}.", "red")
+            continue
+        return val
