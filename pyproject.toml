@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wifi-audit-tool"
+version = "2.0.0"
+description = "Command-line toolkit for WiFi network scanning, handshake capture, and vulnerability reporting"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [
+  { name = "Lokesh Kumar", email = "trmxvibs@users.noreply.github.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+  "colorama>=0.4.6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-mock>=3.12.0",
+  "flake8>=7.0.0",
+]
+
+[project.scripts]
+wifi-audit = "wifi_audit:run"
+
+[tool.setuptools]
+py-modules = ["wifi_audit"]
+packages = ["modules", "utils"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
